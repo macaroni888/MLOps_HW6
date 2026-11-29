@@ -1,0 +1,36 @@
+---
+config:
+  theme: dark
+  flowchart:
+    wrappingWidth: 200
+  themeCSS: |
+    .edgeLabel, .edgeLabel p, .edgeLabel span, .labelBkg {
+      background-color: transparent !important;
+      width: 300px !important;
+    }
+    .edgeLabel text, .edgeLabel foreignObject {
+      transform: translateY(-24px);
+    }
+    .flowchartTitleText {
+      font-size: 22px !important;
+      font-weight: bold;
+    }
+title: C4 Context — маркировка фотографий в X
+---
+flowchart LR
+
+    publishing("<b>Сервис публикаций X</b><br/>[Software System]<br/><br/>Принимает фотографии<br/>и публикует посты")
+
+    marking("<b>Система маркировки фотографий</b><br/>[Software System]<br/><br/>Определяет необходимость маркировки<br/>и организует ручную проверку")
+
+    moderator("<b>Модератор</b><br/>[Person + UI]<br/><br/>Проверяет фотографию<br/>с учётом контекста поста")
+
+    publishing -->|"Изображение, ID<br/>поста и метка автора<br/>"| marking
+
+    marking -->|"Статус маркировки<br/>и ее обновления"| publishing
+
+    marking -->|"Фотография,<br/> ID поста и вывод модели"| moderator
+
+    moderator -->|"Решение модератора<br/>о маркировке"| marking
+
+    publishing -->|"<br/>Контекст поста по ID"|moderator

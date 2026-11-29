@@ -1,0 +1,104 @@
+---
+config:
+  theme: dark
+  flowchart:
+    wrappingWidth: 240
+    nodeSpacing: 55
+    rankSpacing: 100
+  themeCSS: |
+    .flowchartTitleText {
+      font-size: 22px !important;
+      font-weight: bold;
+    }
+    .edgeLabel, .edgeLabel p, .edgeLabel span, .labelBkg {
+      background-color: transparent !important;
+      width: 300px !important;
+    }
+    .edgeLabel text, .edgeLabel foreignObject {
+      transform: translateY(-6px);
+    }
+title: C4 Containers — маркировка фотографий в X
+---
+flowchart LR
+    legend["<b>Обозначения</b><br/>Сплошные связи - проверка, ручная работа и загрузка модели.<br/>Пунктирные связи - обучение и оценка.<br/>Стрелки чтения направлены от клиента к источнику данных.<br/>Двунаправленные связи - запрос и ответ либо подписка и доставка."]
+
+    publishing("<b>Сервис публикаций X</b><br/>[External Software System]<br/><br/>Принимает и пбликует<br/>посты, вызывает проверку фотографий, применяет маркировку")
+
+    moderator("<b>Модератор</b><br/>[Person]<br/><br/>Проверяет фотографию<br/>с учётом всего поста")
+
+    review_ui("<b>Интерфейс модератора</b><br/>[Python, FastAPI]<br/><br/>Получает задания и оценки,<br/>загружает исходный пост по ID,<br/>показывает контекст модератору и отдает его ответ")
+
+
+    subgraph marking_system["Оценка необходимости маркировки"]
+        direction TB
+
+        marking("<b>Сервис маркировки</b><br/>[Python, FastAPI]<br/><br/>Принимает фотографию и ID,<br/>учитывает метку автора,<br/>вызывает модель и применяет пороги")
+
+        inference("<b>ML-сервис</b><br/>[Python, PyTorch]<br/><br/>Подготавливает фотографию,<br/>рассчитывает оценку p")
+
+        kafka("<b>Брокер событий</b><br/>[Apache Kafka]<br/><br/>Получает и передаёт<br/>первоначальные и уточнённые статусы маркировки")
+    end
+
+    subgraph storage_group["Хранилища"]
+        direction TB
+
+        decisions[("<b>База решений и разметки</b><br/>[PostgreSQL]<br/><br/>ID поста, автора и фотографии,<br/>оценки и версии модели,<br/>статусы, задания и ручная разметка")]
+
+        images[("<b>Хранилище изображений</b><br/>[S3-compatible storage]<br/><br/>Копии проверенных фотографий<br/>для оценки качества и обучения")]
+
+        registry[("<b>Реестр моделей</b><br/>[MLflow]<br/><br/>Версии, метрики и артефакты,<br/>утверждённая версия модели")]
+    end
+
+    subgraph training_group["Обучение и оценка"]
+        direction LR
+
+        airflow("<b>Оркестратор обучения</b><br/>[Apache Airflow]<br/><br/>По расписанию запускает<br/>подготовку данных, обучение<br/>и оценку качества")
+
+        training("<b>Вычислитель обучения</b><br/>[Python, PyTorch]<br/><br/>Готовит выборки,<br/>обучает и оценивает модель,<br/>публикует прошедшую проверку версию")
+    end
+
+    publishing -->|"Задание: фотография, ID поста и фотографии, метка автора"| marking
+
+    publishing <-->|"UI запрашивает пост по ID,<br/>сервис возвращает фотографии и текст"| review_ui
+
+    publishing <-->|"Сервис подписывается на статусы,<br/>Kafka доставляет все обновления"| kafka
+
+    moderator -->|"Просматривает пост и оценку,<br/>отдает решение"| review_ui
+
+    review_ui -->|"Решение модератора"| marking
+
+    marking -->|"Задание: ID поста и фотографии,<br/>оценка модели или ошибка"| review_ui
+
+    marking -->|"Передаёт фотографию<br/>для расчёта оценки"| inference
+
+    inference -->|"Возвращает p и версию модели<br/>либо ошибку обработки"| marking
+
+    marking -->|"Сохраняет фотографию<br/>с привязкой к ID"| images
+
+    marking -->|"Записывает задания и решения<br/>ручной проверки"| decisions
+
+    marking -->|"Публикует все обновления:<br/>post_id, photo_id, warning_required,<br/>review_status, decision_version"| kafka
+
+    airflow <-.->|"Запускает задания,<br/>получает статус выполнения"| training
+
+    training <-.->|"Читает ручную разметку<br/>для обучения и оценки"| decisions
+
+    training -.->|"Читает соответствующие<br/>фотографии"| images
+
+    training -.->|"Регистрирует модель и метрики, утверждает версию"| registry
+
+    inference <-->|"Загружает утверждённую версию<br/>при запуске или обновлении"| registry
+
+    classDef external fill:#374151,stroke:#9ca3af,color:#ffffff
+    classDef service fill:#172554,stroke:#60a5fa,color:#ffffff
+    classDef storage fill:#183c35,stroke:#6ee7b7,color:#ffffff
+    classDef offline fill:#3b2454,stroke:#c084fc,color:#ffffff
+    classDef person fill:#292524,stroke:#d6d3d1,color:#ffffff
+    classDef note fill:#111827,stroke:#6b7280,color:#e5e7eb
+
+    class publishing,review_ui external
+    class moderator person
+    class marking,inference,kafka service
+    class decisions,images,registry storage
+    class airflow,training offline
+    class legend note

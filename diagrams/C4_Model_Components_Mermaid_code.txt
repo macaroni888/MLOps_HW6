@@ -1,0 +1,64 @@
+---
+config:
+  theme: dark
+  flowchart:
+    wrappingWidth: 220
+    nodeSpacing: 55
+    rankSpacing: 100
+  themeCSS: |
+    .flowchartTitleText {
+      font-size: 22px !important;
+      font-weight: bold;
+    }
+    .edgeLabel, .edgeLabel p, .edgeLabel span, .labelBkg {
+      background-color: transparent !important;
+      width: 300px !important;
+    }
+    .edgeLabel text, .edgeLabel foreignObject {
+      transform: translateY(-6px);
+    }
+title: C4 Components — ML-сервис
+---
+flowchart LR
+
+    marking("<b>Сервис маркировки</b><br/>[External Container]<br/><br/><br/>Передаёт фотографию,<br/>применяет пороги к результату")
+
+    registry[("<b>Реестр моделей</b><br/>[External Container]<br/>MLflow<br/><br/>Хранит артефакты,<br/>параметры подготовки<br/>и утверждённую версию модели")]
+
+    subgraph ml_service["ML-сервис[Python, PyTorch]"]
+        direction TB
+
+        api("<b>API предсказания</b><br/>[FastAPI]<br/><br/>Принимает фотографию,<br/>управляет обработкой запроса,<br/>возвращает результат или ошибку")
+
+        preprocessing("<b>Подготовка изображения</b><br/>[Python, Dataset]<br/><br/>Декодирует фотографию,<br/>приводит к RGB,<br/>меняет размер и нормализует,<br/>формирует тензор")
+
+        predictor("<b>Вычисление предсказания</b><br/>[PyTorch]<br/><br/>Запускает модель, преобразует выход в оценку p, проверяет корректность результата")
+
+        model_manager("<b>Менеджер модели</b><br/>[Python]<br/><br/>Загружает утверждённую версию, хранит активную модель в памяти")
+    end
+
+    marking -->|"Фотография"| api
+
+    api -->|"Оценка p и model_version<br/>либо ошибка обработки"| marking
+
+    api -->|"Запрашивает модель и параметры,<br/>закрепляет их на время запроса"| model_manager
+
+    model_manager -->|"Ссылка на модель, model_version<br/>и параметры подготовки<br/>либо ошибка загрузки"| api
+
+    api -->|"Фотография и параметры<br/>подготовки выбранной версии"| preprocessing
+
+    preprocessing -->|"Подготовленный тензор<br/>либо ошибка подготовки"| api
+
+    api -->|"Тензор, ссылка на модель<br/>и model_version"| predictor
+
+    predictor -->|"Оценка p и model_version<br/>либо ошибка вычисления"| api
+
+    model_manager <-->|"Загружает утверждённую версию,<br/>артефакт и параметры подготовки"| registry
+
+    classDef external fill:#374151,stroke:#9ca3af,color:#ffffff
+    classDef component fill:#172554,stroke:#60a5fa,color:#ffffff
+    classDef storage fill:#183c35,stroke:#6ee7b7,color:#ffffff
+
+    class marking external
+    class registry storage
+    class api,preprocessing,predictor,model_manager component
